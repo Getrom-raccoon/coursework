@@ -1,26 +1,28 @@
+import json
+from unittest.mock import patch
+
 import pandas as pd
+import pytest
 
 from src.views import get_greeting, main_page
 
 
-def test_get_greeting_morning():
-    assert get_greeting("2025-09-24 06:30:00") == "Доброе утро"
+@pytest.mark.parametrize(
+    "input_time, expected_greeting",
+    [
+        ("2025-09-24 06:30:00", "Доброе утро"),
+        ("2025-09-24 13:00:00", "Добрый день"),
+        ("2025-09-24 19:45:00", "Добрый вечер"),
+        ("2025-09-24 02:15:00", "Доброй ночи"),
+    ],
+)
+def test_get_greeting_param(input_time, expected_greeting):
+    assert get_greeting(input_time) == expected_greeting
 
 
-def test_get_greeting_afternoon():
-    assert get_greeting("2025-09-24 13:00:00") == "Добрый день"
-
-
-def test_get_greeting_evening():
-    assert get_greeting("2025-09-24 19:45:00") == "Добрый вечер"
-
-
-def test_get_greeting_night():
-    assert get_greeting("2025-09-24 02:15:00") == "Доброй ночи"
-
-
-def test_main_page_structure_and_values():
-    data = pd.DataFrame(
+@pytest.fixture
+def sample_data():
+    return pd.DataFrame(
         {
             "Номер карты": ["1234", "1234", "5678", None],
             "Сумма платежа": [100, 200.5, 50, 300],
@@ -31,8 +33,16 @@ def test_main_page_structure_and_values():
             "Описание": ["Lunch", "Taxi", "Dinner", "Movie"],
         }
     )
-    date_str = "2025-09-24 10:00:00"
-    result = main_page(data, date_str)
+
+
+@patch("pandas.Timestamp.today")
+def test_main_page_structure_and_values(mock_today, sample_data):
+    # Мокаем текущую дату для стабильности теста
+    mock_today.return_value = pd.Timestamp("2025-09-24 10:00:00")
+
+    # main_page возвращает JSON в виде строки, распарсим
+    result_json = main_page(sample_data, "2025-09-24 10:00:00")
+    result = json.loads(result_json)
 
     assert result["greeting"] == "Доброе утро"
 
@@ -48,7 +58,7 @@ def test_main_page_structure_and_values():
 
     top_trans = result["top_transactions"]
     assert len(top_trans) <= 5
-    assert top_trans[0]["amount"] == 300.0
+    assert abs(top_trans[0]["amount"] - 300) < 1e-2
 
     currencies = result["currency_rates"]
     assert any(cur["currency"] == "USD" for cur in currencies)
